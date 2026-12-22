@@ -511,20 +511,23 @@ function openVoiceModal() {
 
   $('#voice-modal').classList.remove('hidden');
   updatePayloadPreview();
+  resetRecorder();
+  switchSourceTab('file');
   setTimeout(() => $('#voice-name').focus(), 60);
 }
 
 function closeVoiceModal() {
+  if (isRecording()) stopRecording(true);
   $('#voice-modal').classList.add('hidden');
   state.modalFile = null;
 }
 
-function handleVoiceFile(file) {
+function handleVoiceFile(file, icon = '📄') {
   if (!file) return;
   state.modalFile = file;
   const dz = $('#dropzone');
   dz.classList.add('has-file');
-  $('#dropzone-label').innerHTML = `📄 <strong>${escapeHtml(file.name)}</strong> — ${fmtBytes(file.size)}`;
+  $('#dropzone-label').innerHTML = `${icon} <strong>${escapeHtml(file.name)}</strong> — ${fmtBytes(file.size)}`;
 
   // Durée du fichier si le navigateur sait la lire
   const info = $('#file-info');
@@ -673,6 +676,206 @@ async function deleteVoice(provider, voiceId) {
   }
 }
 
+/* ---------- Enregistrement micro (création de voix) ---------- */
+
+const rec = {
+  stream: null, recorder: null, chunks: [], timer: null, startTime: 0,
+  audioCtx: null, analyser: null, raf: null, recording: false,
+};
+
+function isRecording() { return rec.recording; }
+
+function switchSourceTab(src) {
+  if (isRecording()) stopRecording(true);
+  document.querySelectorAll('.source-tab').forEach((t) => t.classList.toggle('active', t.dataset.source === src));
+  $('#source-file').classList.toggle('hidden', src !== 'file');
+  $('#source-record').classList.toggle('hidden', src !== 'record');
+}
+
+async function toggleRecording() {
+  if (isRecording()) { stopRecording(); return; }
+  await startRecording();
+}
+
+async function startRecording() {
+  const errEl = $('#voice-form-error');
+  errEl.classList.add('hidden');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    errEl.textContent = "L'enregistrement micro n'est pas supporté par ce navigateur.";
+    errEl.classList.remove('hidden');
+    return;
+  }
+  try {
+    rec.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    errEl.textContent = "Micro inaccessible — autorise l'accès au micro dans les réglages de ton navigateur, puis réessaie.";
+    errEl.classList.remove('hidden');
+    return;
+  }
+  rec.chunks = [];
+  let options;
+  if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) options = { mimeType: 'audio/webm;codecs=opus' };
+  else if (MediaRecorder.isTypeSupported('audio/mp4')) options = { mimeType: 'audio/mp4' };
+  try {
+    rec.recorder = new MediaRecorder(rec.stream, options);
+  } catch (e) {
+    errEl.textContent = "Enregistrement non supporté par ce navigateur.";
+    errEl.classList.remove('hidden');
+    rec.stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  rec.recorder.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  rec.recorder.onstop = () => finalizeRecording();
+  rec.recorder.start(250);
+  rec.recording = true;
+  rec.startTime = Date.now();
+  rec.timer = setInterval(updateRecTimer, 200);
+  updateRecTimer();
+  setupLevelMeter();
+  updateRecUI();
+}
+
+function stopRecording(discard = false) {
+  if (rec.recorder && rec.recorder.state !== 'inactive') {
+    if (discard) rec.recorder.onstop = null;
+    rec.recorder.stop();
+  }
+  rec.recording = false;
+  clearInterval(rec.timer);
+  if (rec.raf) cancelAnimationFrame(rec.raf);
+  if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop());
+  if (rec.audioCtx) { rec.audioCtx.close().catch(() => {}); rec.audioCtx = null; }
+  $('#rec-level-fill').style.width = '0%';
+  updateRecUI();
+}
+
+function updateRecTimer() {
+  const s = Math.floor((Date.now() - rec.startTime) / 1000);
+  $('#rec-timer').textContent =
+    String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function updateRecUI() {
+  const btn = $('#rec-btn');
+  btn.classList.toggle('recording', rec.recording);
+  btn.title = rec.recording ? 'Arrêter' : 'Enregistrer';
+  $('#rec-status').textContent = rec.recording
+    ? 'Enregistrement en cours… clique sur le carré pour arrêter.'
+    : (state.modalFile
+      ? 'Audio prêt — tu peux réenregistrer ou créer la voix.'
+      : "Clique sur le micro pour commencer l'enregistrement");
+  document.querySelectorAll('.source-tab').forEach((t) => { t.disabled = rec.recording; });
+}
+
+function setupLevelMeter() {
+  try {
+    rec.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = rec.audioCtx.createMediaStreamSource(rec.stream);
+    rec.analyser = rec.audioCtx.createAnalyser();
+    rec.analyser.fftSize = 256;
+    src.connect(rec.analyser);
+    const data = new Uint8Array(rec.analyser.frequencyBinCount);
+    const tick = () => {
+      if (!rec.recording) return;
+      rec.analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / data.length);
+      $('#rec-level-fill').style.width = Math.min(100, Math.round(rms * 350)) + '%';
+      rec.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) { /* vu-mètre optionnel */ }
+}
+
+async function finalizeRecording() {
+  const mime = rec.recorder.mimeType || 'audio/webm';
+  const blob = new Blob(rec.chunks, { type: mime });
+  rec.chunks = [];
+  let file;
+  try {
+    const wavBlob = await convertToWav(blob);
+    file = new File([wavBlob], 'enregistrement.wav', { type: 'audio/wav' });
+  } catch (e) {
+    const ext = mime.includes('mp4') ? 'm4a' : 'webm';
+    file = new File([blob], `enregistrement.${ext}`, { type: mime });
+    toast('Conversion WAV impossible — envoi du format brut enregistré.', 'info');
+  }
+  $('#rec-audio').src = URL.createObjectURL(file);
+  $('#rec-preview').classList.remove('hidden');
+  handleVoiceFile(file, '🎙️');
+  updateRecUI();
+}
+
+function resetRecorder() {
+  if (isRecording()) stopRecording(true);
+  $('#rec-preview').classList.add('hidden');
+  $('#rec-audio').removeAttribute('src');
+  $('#rec-timer').textContent = '00:00';
+  $('#rec-level-fill').style.width = '0%';
+  state.modalFile = null;
+  $('#dropzone').classList.remove('has-file');
+  $('#dropzone-label').innerHTML = 'Clique ici ou dépose ton fichier audio<br><span class="field-hint">WAV, MP3, OGG, FLAC, M4A… — idéalement ≥ 10 s de voix claire</span>';
+  $('#file-info').classList.add('hidden');
+  updateRecUI();
+  updatePayloadPreview();
+}
+
+/* Convertit un blob audio (webm/opus, mp4…) en WAV mono 24 kHz 16 bits. */
+async function convertToWav(blob) {
+  const arrayBuf = await blob.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  try {
+    const audioBuf = await ctx.decodeAudioData(arrayBuf);
+    const targetRate = 24000;
+    const ratio = audioBuf.sampleRate / targetRate;
+    const newLength = Math.max(1, Math.round(audioBuf.length / ratio));
+    const mono = new Float32Array(newLength);
+    const chans = [];
+    for (let c = 0; c < audioBuf.numberOfChannels; c++) chans.push(audioBuf.getChannelData(c));
+    for (let i = 0; i < newLength; i++) {
+      const pos = i * ratio;
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(i0 + 1, audioBuf.length - 1);
+      const frac = pos - i0;
+      let s = 0;
+      for (const d of chans) s += d[i0] * (1 - frac) + d[i1] * frac;
+      mono[i] = s / chans.length;
+    }
+    return new Blob([encodeWavPcm16(mono, targetRate)], { type: 'audio/wav' });
+  } finally {
+    ctx.close().catch(() => {});
+  }
+}
+
+/* Encode des samples float [-1,1] en WAV PCM 16 bits mono. */
+function encodeWavPcm16(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);          // format PCM
+  view.setUint16(22, 1, true);          // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);          // block align
+  view.setUint16(34, 16, true);         // bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return buffer;
+}
+
 /* ---------- Login ---------- */
 
 async function handleLogin(e) {
@@ -755,6 +958,13 @@ function bindEvents() {
     if (f) handleVoiceFile(f);
   });
   $('#voice-form').addEventListener('submit', submitVoiceForm);
+
+  // Source audio : fichier / enregistrement micro
+  document.querySelectorAll('.source-tab').forEach((tab) => {
+    tab.addEventListener('click', () => switchSourceTab(tab.dataset.source));
+  });
+  $('#rec-btn').addEventListener('click', toggleRecording);
+  $('#rec-retry').addEventListener('click', resetRecorder);
   ['voice-name', 'voice-desc', 'voice-lang', 'voice-start', 'voice-langs', 'voice-gender'].forEach((id) => {
     const el = $('#' + id);
     el.addEventListener('input', updatePayloadPreview);

@@ -248,10 +248,31 @@
 
       <form id="voice-form">
         <div class="field">
-          <label>Fichier audio <span class="label-count">(échantillon de la voix à cloner)</span></label>
-          <div id="dropzone" class="dropzone" tabindex="0">
-            <input type="file" id="voice-file" class="hidden" accept="audio/*,.wav,.mp3,.ogg,.opus,.flac,.m4a,.aac,.webm">
-            <div id="dropzone-label">Clique ici ou dépose ton fichier audio<br><span class="field-hint">WAV, MP3, OGG, FLAC, M4A… — idéalement ≥ 10 s de voix claire</span></div>
+          <label>Source audio <span class="label-count">(échantillon de la voix à cloner)</span></label>
+          <div class="source-tabs">
+            <button type="button" class="source-tab active" data-source="file">📁 Fichier</button>
+            <button type="button" class="source-tab" data-source="record">🎙️ Enregistrer</button>
+          </div>
+          <div id="source-file">
+            <div id="dropzone" class="dropzone" tabindex="0">
+              <input type="file" id="voice-file" class="hidden" accept="audio/*,.wav,.mp3,.ogg,.opus,.flac,.m4a,.aac,.webm">
+              <div id="dropzone-label">Clique ici ou dépose ton fichier audio<br><span class="field-hint">WAV, MP3, OGG, FLAC, M4A… — idéalement ≥ 10 s de voix claire</span></div>
+            </div>
+          </div>
+          <div id="source-record" class="hidden">
+            <div class="recorder">
+              <button type="button" id="rec-btn" class="rec-btn" title="Enregistrer"><span class="rec-dot"></span></button>
+              <div class="rec-info">
+                <div id="rec-timer" class="rec-timer mono">00:00</div>
+                <div id="rec-status" class="field-hint">Clique sur le micro pour commencer l'enregistrement</div>
+              </div>
+            </div>
+            <div class="rec-level"><div id="rec-level-fill" class="rec-level-fill"></div></div>
+            <div id="rec-preview" class="rec-preview hidden">
+              <audio id="rec-audio" controls></audio>
+              <button type="button" id="rec-retry" class="btn btn-ghost btn-sm">↺ Recommencer</button>
+            </div>
+            <p class="field-hint">Enregistre au moins ~10 s de voix seule, dans une pièce calme, à ~20 cm du micro. L'audio est converti en <strong>WAV mono 24 kHz</strong> avant l'envoi — format accepté par Gradium et Mistral.</p>
           </div>
           <div id="file-info" class="field-hint hidden"></div>
         </div>
