@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Studio — Gradium & Mistral TTS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c6cff'/%3E%3Cpath d='M8 20v-8M13 24V8M18 21v-10M23 17v-2' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+
+  <!-- ============ LOGIN ============ -->
+  <div id="login-view" class="view hidden">
+    <div class="login-card">
+      <div class="login-logo">
+        <svg viewBox="0 0 32 32" width="40" height="40"><rect width="32" height="32" rx="8" fill="url(#lg)"/><path d="M8 20v-8M13 24V8M18 21v-10M23 17v-2" stroke="white" stroke-width="2.5" stroke-linecap="round"/><defs><linearGradient id="lg" x1="0" y1="0" x2="32" y2="32"><stop stop-color="#7c6cff"/><stop offset="1" stop-color="#4f8cff"/></linearGradient></defs></svg>
+      </div>
+      <h1>Voice Studio</h1>
+      <p class="login-sub">Connecte-toi pour accéder au studio de génération vocale.</p>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-username">Identifiant</label>
+          <input type="text" id="login-username" autocomplete="username" required placeholder="ton identifiant">
+        </div>
+        <div class="field">
+          <label for="login-password">Mot de passe</label>
+          <input type="password" id="login-password" autocomplete="current-password" required placeholder="••••••••">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">Se connecter</button>
+        <p id="login-error" class="form-error hidden"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ APP ============ -->
+  <div id="app-view" class="view hidden">
+    <header class="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" width="30" height="30"><rect width="32" height="32" rx="8" fill="url(#lg2)"/><path d="M8 20v-8M13 24V8M18 21v-10M23 17v-2" stroke="white" stroke-width="2.5" stroke-linecap="round"/><defs><linearGradient id="lg2" x1="0" y1="0" x2="32" y2="32"><stop stop-color="#7c6cff"/><stop offset="1" stop-color="#4f8cff"/></linearGradient></defs></svg>
+        <div class="brand-text">
+          <span class="brand-name">Voice Studio</span>
+          <span class="brand-sub">Gradium · Mistral Voxtral</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="credits-widget" class="credits-widget hidden">
+          <div class="credits-label">Crédits Gradium</div>
+          <div class="credits-bar"><div id="credits-fill" class="credits-fill"></div></div>
+          <div id="credits-value" class="credits-value">—</div>
+        </div>
+        <div class="user-chip" id="user-chip">
+          <span class="user-dot"></span>
+          <span id="user-name">—</span>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm hidden">Déconnexion</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- ---- Colonne configuration ---- -->
+      <aside class="panel config-panel">
+        <div class="provider-tabs" role="tablist">
+          <button class="provider-tab active" data-provider="gradium" role="tab">
+            <span class="tab-dot dot-gradium"></span> Gradium
+          </button>
+          <button class="provider-tab" data-provider="mistral" role="tab">
+            <span class="tab-dot dot-mistral"></span> Mistral
+          </button>
+        </div>
+
+        <div id="provider-warning" class="warning hidden"></div>
+
+        <div class="field">
+          <label for="model-select">Modèle</label>
+          <select id="model-select"></select>
+          <input type="text" id="model-custom" class="hidden mono" placeholder="ID de modèle personnalisé (avancé)">
+          <p id="model-desc" class="field-hint"></p>
+        </div>
+
+        <div class="field">
+          <div class="voice-head">
+            <label>Voix <span id="voice-count" class="label-count"></span></label>
+            <button type="button" id="create-voice-btn" class="btn btn-secondary btn-sm">＋ Créer une voix</button>
+          </div>
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="text" id="voice-search" placeholder="Rechercher (nom, langue, description…)">
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="custom-only">
+            <span class="toggle-slider"></span>
+            <span>Mes voix custom uniquement</span>
+          </label>
+          <div id="voice-list" class="voice-list">
+            <div class="voice-loading">Chargement des voix…</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="format-select">Format de sortie</label>
+          <select id="format-select"></select>
+          <p id="format-hint" class="field-hint"></p>
+        </div>
+
+        <div id="gradium-advanced" class="advanced">
+          <div class="advanced-title">Paramètres avancés <span class="badge badge-gradium">Gradium</span></div>
+          <div class="slider-row">
+            <label for="slider-padding">Vitesse <span class="slider-val" id="val-padding">0.0</span></label>
+            <input type="range" id="slider-padding" min="-4" max="4" step="0.1" value="0">
+            <div class="slider-scale"><span>plus rapide</span><span>plus lent</span></div>
+          </div>
+          <div class="slider-row">
+            <label for="slider-temp">Température <span class="slider-val" id="val-temp">0.70</span></label>
+            <input type="range" id="slider-temp" min="0" max="1.4" step="0.05" value="0.7">
+            <div class="slider-scale"><span>déterministe</span><span>varié</span></div>
+          </div>
+          <div class="slider-row">
+            <label for="slider-cfg">Similarité voix (CFG) <span class="slider-val" id="val-cfg">2.0</span></label>
+            <input type="range" id="slider-cfg" min="1" max="4" step="0.1" value="2">
+            <div class="slider-scale"><span>libre</span><span>fidèle</span></div>
+          </div>
+        </div>
+
+        <div id="mistral-hint" class="advanced hidden">
+          <div class="advanced-title">Style & expressivité <span class="badge badge-mistral">Mistral</span></div>
+          <p class="field-hint">
+            Les tags se placent <strong>dans le texte</strong>, entre crochets, avec la syntaxe
+            <span class="mono">[emotion=valeur]</span> — ils ne sont <strong>pas lus à voix haute</strong>.
+            Portée : du tag jusqu'au prochain tag ou la fin du texte. Garde les phrases taguées courtes
+            (un tag sur une longue phrase peut couper l'audio à une virgule).<br>
+            ⚠️ Un tag invalide (ex. <span class="mono">[excited]</span> sans <span class="mono">emotion=</span>)
+            est <strong>lu à voix haute</strong> comme du texte normal ! Les chips d'insertion sont
+            <strong>au-dessus de la zone de texte</strong> (panneau de droite).
+          </p>
+          <p class="field-hint">29 émotions dispo au total (amused, anxious, apologetic, assertive, bored, confident, confused, curious, determined, disappointed, disgusted, frustrated, proud, reflective, resigned, skeptical, somber, tense, tired, urgent, wistful…) — tape <span class="mono">[emotion=valeur]</span> à la main pour les autres. Rythmes : <span class="mono">very-slow, slow, moderate, fast, very-fast</span>.</p>
+          <div class="slider-row">
+            <label class="toggle-row" for="expressiveness-toggle">
+              <input type="checkbox" id="expressiveness-toggle">
+              <span class="toggle-slider"></span>
+              <span>Expressivité personnalisée <span class="slider-val" id="val-expressiveness">2.0</span></span>
+            </label>
+            <input type="range" id="slider-expressiveness" min="1" max="4" step="0.1" value="2" disabled>
+            <div class="slider-scale"><span>1.0 — sobre / fidèle à la voix</span><span>4.0 — très expressif</span></div>
+            <p class="field-hint">Intensité avec laquelle la voix suit tes tags et le texte. Laisse désactivé pour la valeur par défaut du service ; monte si l'émotion ne passe pas, descends si ça sonne forcé.</p>
+          </div>
+          <div class="field">
+            <label for="mistral-language">Forcer la langue parlée (optionnel)</label>
+            <select id="mistral-language">
+              <option value="">Automatique (déduite du texte)</option>
+              <option value="fr">Français (fr)</option>
+              <option value="en">Anglais (en)</option>
+              <option value="es">Espagnol (es)</option>
+              <option value="de">Allemand (de)</option>
+              <option value="it">Italien (it)</option>
+              <option value="pt">Portugais (pt)</option>
+              <option value="nl">Néerlandais (nl)</option>
+              <option value="zh">Chinois (zh)</option>
+              <option value="ja">Japonais (ja)</option>
+              <option value="ko">Coréen (ko)</option>
+              <option value="ar">Arabe (ar)</option>
+              <option value="ru">Russe (ru)</option>
+            </select>
+          </div>
+          <p class="field-hint">Note : le paramètre <span class="mono">instruction</span> (style libre en phrase) n'est <strong>pas encore supporté</strong> par l'API — utilise les tags ci-dessus.</p>
+        </div>
+      </aside>
+
+      <!-- ---- Colonne studio ---- -->
+      <section class="panel studio-panel">
+        <div id="tags-bar" class="tags-bar hidden">
+          <div class="tags-bar-head">
+            <span class="chips-label">Tags Voxtral</span>
+            <span class="field-hint">clique pour insérer à la position du curseur — syntaxe <span class="mono">[emotion=valeur]</span>, jamais lus à voix haute</span>
+          </div>
+          <div class="tag-chips" id="tag-chips">
+            <span class="chips-label">Émotions</span>
+            <button type="button" class="chip" data-tag="[emotion=excited]">excited</button>
+            <button type="button" class="chip" data-tag="[emotion=happy]">happy</button>
+            <button type="button" class="chip" data-tag="[emotion=calm]">calm</button>
+            <button type="button" class="chip" data-tag="[emotion=sad]">sad</button>
+            <button type="button" class="chip" data-tag="[emotion=surprised]">surprised</button>
+            <button type="button" class="chip" data-tag="[emotion=angry]">angry</button>
+            <button type="button" class="chip" data-tag="[emotion=confident]">confident</button>
+            <button type="button" class="chip" data-tag="[emotion=playful]">playful</button>
+            <button type="button" class="chip" data-tag="[emotion=sarcastic]">sarcastic</button>
+            <span class="chips-label">Rythme & pauses</span>
+            <button type="button" class="chip" data-tag="[pace=slow]">pace=slow</button>
+            <button type="button" class="chip" data-tag="[pace=fast]">pace=fast</button>
+            <button type="button" class="chip" data-tag="[pause]">pause</button>
+            <button type="button" class="chip" data-tag="[pause=long]">pause longue</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="text-input">Texte à synthétiser</label>
+          <textarea id="text-input" rows="6" placeholder="Écris ou colle ton texte ici…"></textarea>
+          <div class="text-meta"><span id="char-count">0</span> caractères</div>
+        </div>
+
+        <button id="generate-btn" class="btn btn-primary btn-generate" disabled>
+          <span class="btn-label">Générer la voix</span>
+          <span class="spinner hidden"></span>
+        </button>
+        <p id="generate-hint" class="field-hint center"></p>
+
+        <div id="result-card" class="result-card hidden">
+          <div class="result-head">
+            <span class="result-title">Dernier résultat</span>
+            <span id="result-meta" class="result-meta"></span>
+          </div>
+          <div id="result-player"></div>
+          <div class="result-actions">
+            <a id="result-download" class="btn btn-secondary btn-sm" download>⬇️ Télécharger</a>
+          </div>
+        </div>
+
+        <div id="history-section" class="hidden">
+          <div class="history-head">
+            <h2>Historique de la session</h2>
+            <button id="clear-history" class="btn btn-ghost btn-sm">Vider</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ MODAL CRÉATION DE VOIX ============ -->
+  <div id="voice-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title">Créer une voix</h2>
+        <button type="button" id="modal-close" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+
+      <div id="modal-info-gradium" class="modal-info hidden">
+        <strong>Ce qui est envoyé à Gradium</strong> — <span class="mono">POST /api/voices/</span> en <span class="mono">multipart/form-data</span>, champs :<br>
+        <span class="mono">audio_file</span> (ton fichier audio, requis) · <span class="mono">name</span> (requis) · <span class="mono">language</span> (requis, ex. <span class="mono">fr</span>) · <span class="mono">description</span> · <span class="mono">start_s</span> (seconde de début de l'extrait utilisé) · <span class="mono">input_format</span> (déduit de l'extension du fichier).<br>
+        <strong>Conseils :</strong> au moins ~10 s d'audio <em>clair et solo</em> (voix seule, sans musique de fond) pour un clone instantané — plus c'est long, meilleure est la voix. Formats acceptés : WAV, MP3, OGG, FLAC, M4A… Tu dois avoir le <strong>consentement</strong> de la personne dont tu clones la voix.
+      </div>
+      <div id="modal-info-mistral" class="modal-info hidden">
+        <strong>Ce qui est envoyé à Mistral</strong> — <span class="mono">POST /v1/audio/voices</span> en JSON, champs :<br>
+        <span class="mono">name</span> (requis) · <span class="mono">sample_audio</span> (ton fichier <strong>encodé en base64</strong> — fait automatiquement par l'interface) · <span class="mono">sample_filename</span> · <span class="mono">languages</span> (ex. <span class="mono">["fr", "en"]</span>) · <span class="mono">gender</span> (<span class="mono">female</span> / <span class="mono">male</span>) · <span class="mono">description</span>.<br>
+        <strong>Conseils :</strong> un extrait clair de 10 s à quelques minutes, voix seule, sans bruit de fond. Formats acceptés : WAV, MP3, FLAC, OGG… Tu dois avoir le <strong>consentement</strong> de la personne dont tu clones la voix.
+      </div>
+
+      <form id="voice-form">
+        <div class="field">
+          <label>Fichier audio <span class="label-count">(échantillon de la voix à cloner)</span></label>
+          <div id="dropzone" class="dropzone" tabindex="0">
+            <input type="file" id="voice-file" class="hidden" accept="audio/*,.wav,.mp3,.ogg,.opus,.flac,.m4a,.aac,.webm">
+            <div id="dropzone-label">Clique ici ou dépose ton fichier audio<br><span class="field-hint">WAV, MP3, OGG, FLAC, M4A… — idéalement ≥ 10 s de voix claire</span></div>
+          </div>
+          <div id="file-info" class="field-hint hidden"></div>
+        </div>
+        <div class="field">
+          <label for="voice-name">Nom de la voix *</label>
+          <input type="text" id="voice-name" required maxlength="80" placeholder="Ex. Ma voix FR">
+        </div>
+        <div class="field">
+          <label for="voice-desc">Description (optionnel)</label>
+          <input type="text" id="voice-desc" maxlength="200" placeholder="Ex. Voix féminine, ton calme et posé">
+        </div>
+        <div class="field hidden" id="gradium-field-lang">
+          <label for="voice-lang">Langue de l'échantillon *</label>
+          <input type="text" id="voice-lang" maxlength="12" placeholder="fr, en, es, de…">
+        </div>
+        <div class="field hidden" id="gradium-field-start">
+          <label for="voice-start">Début de l'extrait utilisé, en secondes (optionnel)</label>
+          <input type="number" id="voice-start" min="0" step="0.1" value="0">
+        </div>
+        <div class="field hidden" id="mistral-field-langs">
+          <label for="voice-langs">Langues supportées (optionnel, séparées par des virgules)</label>
+          <input type="text" id="voice-langs" placeholder="fr, en">
+        </div>
+        <div class="field hidden" id="mistral-field-gender">
+          <label for="voice-gender">Genre (optionnel)</label>
+          <select id="voice-gender">
+            <option value="">— non précisé —</option>
+            <option value="female">female</option>
+            <option value="male">male</option>
+          </select>
+        </div>
+
+        <details class="payload-preview">
+          <summary>🔍 Voir la requête API exacte qui sera envoyée</summary>
+          <pre id="payload-preview" class="mono"></pre>
+        </details>
+
+        <p id="voice-form-error" class="form-error hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="voice-submit">Créer la voix</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
